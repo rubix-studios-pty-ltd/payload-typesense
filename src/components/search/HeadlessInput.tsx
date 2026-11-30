@@ -31,6 +31,7 @@ export function HeadlessSearchInput<T = Record<string, unknown>>(
 ): ReactElement {
   const {
     baseUrl,
+    searchEndpoint,
     className = '',
     collections,
     debounceMs = 300,
@@ -86,6 +87,7 @@ export function HeadlessSearchInput<T = Record<string, unknown>>(
 
   const { error, isLoading, results, search, reset } = useSearch<T>({
     baseUrl,
+    searchEndpoint,
     collections,
     minQueryLength,
     onResults,

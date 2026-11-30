@@ -1,6 +1,7 @@
 import { type PayloadHandler, type PayloadRequest } from 'payload'
 import type Typesense from 'typesense'
 
+import { publicHits } from '../../lib/public-hits.js'
 import { buildParameters } from '../../lib/search.js'
 import { type AdvancedParams, AdvancedSchema, getErrors } from '../../lib/validation.js'
 import { type TypesenseCollectionConfig, type TypesenseConfig } from '../../types.js'
@@ -81,7 +82,8 @@ export const createAdvancedSearch = (
     let collection: string | undefined
 
     try {
-      collection = getCollection(new URL(request.url))
+      new URL(request.url)
+      collection = getCollection(request)
     } catch {
       return Response.json({ error: 'Invalid request URL' }, { status: 400 })
     }
@@ -135,15 +137,25 @@ export const createAdvancedSearch = (
     try {
       const results = await client.collections(collection).documents().search(searchParams)
 
-      return Response.json({
-        ...results,
-        hits:
-          results.hits?.map((hit) => ({
+      const hits = await publicHits(
+        request.payload,
+        collection,
+        results.hits ?? [],
+        settings,
+        config.vectorSearch
+      )
+
+      return Response.json(
+        {
+          ...results,
+          hits: hits.map((hit) => ({
             ...hit,
             collection,
             displayName: settings.displayName ?? collection,
-          })) ?? [],
-      })
+          })),
+        },
+        { headers: { 'Cache-Control': 'no-store' } }
+      )
     } catch (error) {
       request.payload.logger.error({ err: error, msg: 'Typesense advanced search failed' })
 

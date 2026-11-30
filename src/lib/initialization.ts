@@ -9,6 +9,7 @@ import {
 } from '../types.js'
 import { ensureCollection } from '../utils/ensureCollection.js'
 import { testConnection } from '../utils/testConnection.js'
+import { searchCache } from './cache.js'
 import { mapCollection, mapDoc } from './schema-mapper.js'
 
 export async function initializeTypesense(
@@ -25,7 +26,15 @@ export async function initializeTypesense(
   for (const [slug, config] of Object.entries(options.collections || {})) {
     if (!config?.enabled) continue
 
-    await initializeCollection(payload, client, slug, config, vector, autoSync)
+    await initializeCollection(
+      payload,
+      client,
+      slug,
+      config,
+      vector,
+      autoSync,
+      options.settings?.batchSize ?? 100
+    )
   }
 }
 
@@ -35,7 +44,8 @@ async function initializeCollection(
   slug: string,
   config: TypesenseCollectionConfig,
   vector?: NonNullable<TypesenseConfig['vectorSearch']>,
-  autoSync = true
+  autoSync = true,
+  batchSize = 100
 ): Promise<void> {
   if (!payload.collections[slug]) return
 
@@ -44,7 +54,7 @@ async function initializeCollection(
 
   if (!available || !autoSync) return
 
-  await syncExisting(payload, client, slug, config, vector)
+  await syncExisting(payload, client, slug, config, vector, batchSize)
 }
 
 async function syncExisting(
@@ -52,11 +62,11 @@ async function syncExisting(
   client: Typesense.Client,
   slug: string,
   config: NonNullable<TypesenseConfig['collections']>[string],
-  vector?: NonNullable<TypesenseConfig['vectorSearch']>
+  vector: TypesenseConfig['vectorSearch'],
+  batchSize: number
 ): Promise<void> {
   try {
     const limit = config.syncLimit ?? 1000
-    const batchSize = 100
 
     let page = 1
     let hasMore = true
@@ -67,6 +77,8 @@ async function syncExisting(
         depth: 0,
         overrideAccess: false,
         draft: false,
+        req: { user: null },
+        sort: 'id',
         limit,
         page,
       })
@@ -131,5 +143,7 @@ async function syncExisting(
       err: error,
       msg: `Failed to synchronize Typesense collection ${slug}`,
     })
+  } finally {
+    searchCache.invalidate(slug)
   }
 }

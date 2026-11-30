@@ -1,7 +1,7 @@
-export function getCollection(url: URL): string | undefined {
-  const parts = url.pathname.split('/')
-  const index = parts.indexOf('search')
-  const name = index >= 0 ? parts[index + 1] : undefined
+import { type PayloadRequest } from 'payload'
 
-  return name ? decodeURIComponent(name) : undefined
+export function getCollection(request: PayloadRequest): string | undefined {
+  const name = request.routeParams?.collectionName
+
+  return typeof name === 'string' && name.length > 0 ? name : undefined
 }

@@ -10,42 +10,43 @@ import { createDetailedHealthCheck, createHealthCheck } from './health.js'
 
 export const createEndpoints = (client: Typesense.Client, config: TypesenseConfig): Endpoint[] => {
   const search = createSearch(client, config)
+  const path = config.settings?.searchEndpoint ?? '/search'
 
   return [
     {
       handler: createCollections(config),
       method: 'get',
-      path: '/search/collections',
+      path: `${path}/collections`,
     },
     {
       handler: createHealthCheck(client, config),
       method: 'get',
-      path: '/search/health',
+      path: `${path}/health`,
     },
     {
       handler: createDetailedHealthCheck(client, config),
       method: 'get',
-      path: '/search/health/detailed',
+      path: `${path}/health/detailed`,
     },
     {
       handler: createSuggest(client, config),
       method: 'get',
-      path: '/search/:collectionName/suggest',
+      path: `${path}/:collectionName/suggest`,
     },
     {
       handler: search,
       method: 'get',
-      path: '/search/:collectionName',
+      path: `${path}/:collectionName`,
     },
     {
       handler: createAdvancedSearch(client, config),
       method: 'post',
-      path: '/search/:collectionName',
+      path: `${path}/:collectionName`,
     },
     {
       handler: search,
       method: 'get',
-      path: '/search',
+      path,
     },
   ]
 }

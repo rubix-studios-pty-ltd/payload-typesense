@@ -330,6 +330,7 @@ export interface BaseSearchInputProps<T = any> {
   renderDate?: boolean
   resultsHeaderClassName?: string
   resultsListClassName?: string
+  searchEndpoint?: string
   searchMode?: SearchMode
 }
 

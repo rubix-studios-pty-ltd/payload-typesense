@@ -36,7 +36,10 @@ const SettingsSchema = z.object({
   autoSync: z.boolean().optional(),
   batchSize: z.number().int().positive().optional(),
   categorized: z.boolean().optional(),
-  searchEndpoint: z.string().optional(),
+  searchEndpoint: z
+    .string()
+    .regex(/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/)
+    .optional(),
   searchMode: z.enum(['keyword', 'semantic', 'hybrid']).optional(),
   typoTolerance: z
     .object({

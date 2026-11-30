@@ -6,6 +6,7 @@ import { type SearchMode, type SearchResponse } from '../types.js'
 
 export type UseSearchOptions<T> = {
   baseUrl: string
+  searchEndpoint?: string
   collections?: string | string[]
   enabled?: boolean
   minQueryLength: number
@@ -19,6 +20,7 @@ export type UseSearchOptions<T> = {
 
 export function useSearch<T = Record<string, unknown>>({
   baseUrl,
+  searchEndpoint = '/api/search',
   collections,
   enabled = true,
   minQueryLength,
@@ -116,7 +118,11 @@ export function useSearch<T = Record<string, unknown>>({
         }
 
         const url = baseUrl.slice(0, end)
-        const path = collection ? `/api/search/${encodeURIComponent(collection)}` : '/api/search'
+        const endpoint = searchEndpoint.replace(/\/+$/, '')
+        if (!/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/.test(endpoint)) {
+          throw new Error('Invalid search endpoint')
+        }
+        const path = collection ? `${endpoint}/${encodeURIComponent(collection)}` : endpoint
         const response = await fetch(`${url}${path}?${params}`, { signal: controller.signal })
 
         if (!response.ok) {
@@ -164,6 +170,7 @@ export function useSearch<T = Record<string, unknown>>({
     },
     [
       baseUrl,
+      searchEndpoint,
       collection,
       collectionList,
       enabled,

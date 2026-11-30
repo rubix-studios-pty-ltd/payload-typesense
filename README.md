@@ -15,7 +15,7 @@ pnpm add @rubixstudios/payload-typesense
 
 Add the plugin to your Payload configuration and specify the collections you want indexed.
 
-```typescript
+```tsx
 // payload.config.ts
 import { buildConfig } from 'payload'
 import { typesenseSearch } from '@rubixstudios/payload-typesense'
@@ -38,10 +38,16 @@ export default buildConfig({
           enabled: true,
           searchFields: ['title', 'content'],
           facetFields: ['category', 'status'],
+          sortFields: ['title'],
           displayName: 'Blog Posts',
           icon: '📝',
           syncLimit: 500,
         },
+      },
+      settings: {
+        autoSync: true,
+        batchSize: 100,
+        searchEndpoint: '/search',
       },
     }),
   ],
@@ -49,6 +55,21 @@ export default buildConfig({
 ```
 
 The plugin initialises enabled collections in Typesense and synchronises existing documents during startup. Subsequent document changes and deletions are handled through Payload collection hooks when automatic synchronisation is enabled.
+
+### Search configuration
+
+The plugin supports configurable synchronisation, search endpoints, search modes and collection-specific field selection.
+
+| Option                     | Default   | Description                                                                |
+| -------------------------- | --------- | -------------------------------------------------------------------------- |
+| `settings.autoSync`        | `true`    | Enables startup and document lifecycle synchronisation.                    |
+| `settings.batchSize`       | `100`     | Number of documents processed per import batch.                            |
+| `settings.searchEndpoint`  | `/search` | Base path for registered search endpoints, relative to Payload's API path. |
+| `settings.searchMode`      | `keyword` | Default search mode. Supports keyword, semantic and hybrid search.         |
+| `collections.*.syncLimit`  | `1000`    | Number of Payload documents retrieved per synchronisation page.            |
+| `collections.*.sortFields` | `[]`      | Additional fields permitted for sorting search results.                    |
+
+Semantic and hybrid search require vector search to be enabled.
 
 ### React search components
 
@@ -58,7 +79,7 @@ Both components support the same configuration options. Use `HeadlessSearchInput
 
 #### Search input
 
-```typescript
+```tsx
 'use client'
 
 import { HeadlessSearchInput } from '@rubixstudios/payload-typesense'
@@ -79,7 +100,7 @@ export function GlobalSearch() {
 
 #### Search dialog
 
-```typescript
+```tsx
 'use client'
 
 import { HeadlessSearchDialog } from '@rubixstudios/payload-typesense'
@@ -102,8 +123,8 @@ export function GlobalSearch() {
 
 Both components search all enabled collections by default. Use the `collections` prop to restrict results to specific collections.
 
-```typescript
-<HeadlessSearchInput
+```tsx
+;<HeadlessSearchInput
   baseUrl="http://localhost:3000"
   collections={['posts', 'products']}
   placeholder="Search posts and products..."
@@ -112,8 +133,8 @@ Both components search all enabled collections by default. Use the `collections`
 
 The same configuration applies to `HeadlessSearchDialog`.
 
-```typescript
-<HeadlessSearchDialog
+```tsx
+;<HeadlessSearchDialog
   baseUrl="http://localhost:3000"
   collections={['posts', 'products']}
   placeholder="Search posts and products..."
@@ -122,17 +143,37 @@ The same configuration applies to `HeadlessSearchDialog`.
 
 Vector search can also be requested using the `vector` prop on either component when embedding support is configured.
 
+#### Custom search endpoints
+
+Both components support a custom `searchEndpoint` prop.
+The default endpoint is `/api/search`.
+
+```tsx
+;<HeadlessSearchInput
+  baseUrl="http://localhost:3000"
+  searchEndpoint="/api/typesense"
+  placeholder="Search everything..."
+/>
+```
+
+The endpoint must match the configured plugin search path,
+including Payload's API prefix.
+
+The same configuration applies to `HeadlessSearchDialog`.
+
 ## Features
 
-The plugin supports keyword search across individual or multiple collections, with configurable searchable fields, filtering, sorting, faceting, and highlighting through Typesense. Search endpoints include in-memory caching to reduce repeated requests.
+The plugin supports keyword, semantic and hybrid search across individual or multiple collections, with configurable searchable fields, filtering, sorting, faceting and highlighting through Typesense. Search endpoints include in-memory caching to reduce repeated Typesense requests.
 
-Document synchronisation is handled through Payload hooks, while existing documents are indexed during initialisation. Optional vector search enables embedding-based queries through supported models and Typesense configuration.
+Document synchronisation is handled through Payload hooks, while existing documents are indexed during initialisation using configurable import batches. Optional vector search enables embedding-based queries through supported models and Typesense configuration.
 
-The included React component provides modern and dark themes, responsive styling, and custom rendering options without requiring a separate search UI library.
+Search results are verified against current publicly accessible Payload documents before being returned. This includes cached results, helping prevent outdated, unpublished, deleted or restricted document content from appearing in search responses.
+
+The included React components provide modern and dark themes, responsive styling, configurable endpoints and custom rendering options without requiring a separate search UI library.
 
 ## API endpoints
 
-Search endpoints are registered under Payload's `/api` path by default.
+Search endpoints are registered under Payload's `/api/search` path by default. The base search path can be customised using `settings.searchEndpoint`.
 
 | Method | Endpoint                           | Purpose                     |
 | ------ | ---------------------------------- | --------------------------- |
@@ -144,13 +185,19 @@ Search endpoints are registered under Payload's `/api` path by default.
 | GET    | `/api/search/health`               | Health status               |
 | GET    | `/api/search/health/detailed`      | Detailed health information |
 
-Requests support pagination and the relevant Typesense search parameters. Vector search is available through the `vector=true` query parameter when enabled.
+Requests support pagination and relevant Typesense search parameters. Advanced search requests support filtering, faceting and configurable field selection.
+
+Sorting is restricted to supported built-in fields and fields defined in the collection's `sortFields` configuration.
+
+Vector search is available through the `vector=true` query parameter when enabled. The `search_mode` parameter supports `keyword`, `semantic` and `hybrid`.
+
+Detailed health information requires an explicit `healthAccess` configuration.
 
 ## Vector search
 
 Vector search is optional and experimental. Configure an embedding model and the fields used to generate embeddings.
 
-```typescript
+```tsx
 vectorSearch: {
   enabled: true,
   embedFrom: ['title', 'content'],
@@ -170,7 +217,7 @@ To request vector search from the React component, pass `vector={true}`.
 
 Two themes are included, `modern` (default) and `dark`. Both can be customised using theme configuration options for colours, spacing, typography, shadows, and animations.
 
-```typescript
+```tsx
 const customTheme = {
   theme: 'modern',
   colors: {
@@ -193,6 +240,16 @@ const customTheme = {
 ```
 
 The component also supports custom class names and rendering callbacks for more control over the search interface.
+
+## Security
+
+Search indexes are intended for publicly accessible content. Search results are verified against the current published state of documents using Payload's anonymous access controls.
+
+Cached results undergo the same verification process. Documents containing outdated indexed content or restricted fields are excluded until successfully synchronised. Embedding vectors are excluded from search responses.
+
+Search verification introduces additional Payload database queries. Indexed totals, facet counts and ranking information may remain outdated until the Typesense index is synchronised.
+
+Configure searchable, sortable and facetable fields to contain only information intended for public search.
 
 ## Support
 

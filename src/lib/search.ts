@@ -30,6 +30,7 @@ export function buildParameters(
 
   return {
     q: params.q,
+    exclude_fields: 'embedding',
     query_by: queryFields.join(','),
     page: params.page ?? 1,
     per_page: params.per_page ?? 10,
@@ -41,13 +42,14 @@ export function buildParameters(
     enable_typos_for_alpha_numerical_tokens:
       params.alpha_numerical ?? tolerance?.alphaNumericalTokens ?? true,
     ...(keywordFields.length > 0 && {
-      highlight_full_fields: (params.highlight_fields ?? keywordFields).join(','),
+      highlight_fields: (params.highlight_fields ?? keywordFields).join(',') || 'none',
+      highlight_full_fields: (params.highlight_fields ?? keywordFields).join(',') || 'none',
     }),
+    ...(keywordFields.length === 0 && { highlight_fields: 'none' }),
     snippet_threshold: params.snippet_threshold ?? 30,
     ...(params.sort_by ? { sort_by: params.sort_by } : {}),
     ...(mode !== 'keyword' && {
       vector_query: `embedding:([], ${vectorOptions.join(', ')})`,
-      exclude_fields: 'embedding',
       search_cutoff_ms: 5000,
     }),
     ...(mode === 'hybrid' && { drop_tokens_threshold: 0 }),

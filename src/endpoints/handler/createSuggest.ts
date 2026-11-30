@@ -1,9 +1,11 @@
 import { type PayloadHandler, type PayloadRequest } from 'payload'
 import type Typesense from 'typesense'
 
+import { publicHits } from '../../lib/public-hits.js'
 import { buildParameters } from '../../lib/search.js'
 import { type TypesenseConfig } from '../../types.js'
 import { getCollection } from '../../utils/getCollection.js'
+import { getResultFields, getSearchFields } from '../../utils/searchFields.js'
 
 export const createSuggest = (
   client: Typesense.Client,
@@ -16,12 +18,15 @@ export const createSuggest = (
     try {
       if (!request.url) throw new Error('Request URL missing')
       url = new URL(request.url)
-      collection = getCollection(url)
+      collection = getCollection(request)
     } catch {
       return Response.json({ error: 'Invalid request URL' }, { status: 400 })
     }
 
-    const settings = collection ? config.collections?.[collection] : undefined
+    const settings =
+      collection && Object.hasOwn(config.collections ?? {}, collection)
+        ? config.collections?.[collection]
+        : undefined
     if (!collection || !settings?.enabled) {
       return Response.json({ error: 'Collection not enabled for search' }, { status: 400 })
     }
@@ -35,26 +40,34 @@ export const createSuggest = (
     }
 
     try {
-      const fields = settings.searchFields?.length
-        ? settings.searchFields
-        : ['title', 'content', 'description']
+      const fields = getSearchFields(settings)
 
       const results = await client
         .collections(collection)
         .documents()
-        .search(buildParameters(config, fields, { q, per_page: limit, search_mode: 'keyword' }))
+        .search({
+          ...buildParameters(config, fields, { q, per_page: limit, search_mode: 'keyword' }),
+          include_fields: getResultFields(settings).join(','),
+        })
+
+      const hits = await publicHits(
+        request.payload,
+        collection,
+        results.hits ?? [],
+        settings,
+        config.vectorSearch
+      )
 
       const response = {
         ...results,
-        hits:
-          results.hits?.map((hit) => ({
-            ...hit,
-            collection,
-            displayName: settings.displayName ?? collection,
-          })) ?? [],
+        hits: hits.map((hit) => ({
+          ...hit,
+          collection,
+          displayName: settings.displayName ?? collection,
+        })),
       }
 
-      return Response.json(response)
+      return Response.json(response, { headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {
       request.payload.logger.error({ err: error, msg: 'Typesense suggestion failed' })
 
