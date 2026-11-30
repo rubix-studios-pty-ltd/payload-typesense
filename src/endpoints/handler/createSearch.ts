@@ -2,12 +2,15 @@ import { type PayloadHandler, type PayloadRequest } from 'payload'
 import type Typesense from 'typesense'
 
 import { searchCache } from '../../lib/cache.js'
+import { publicHits } from '../../lib/public-hits.js'
 import { buildParameters } from '../../lib/search.js'
 import { getErrors, validateParams } from '../../lib/validation.js'
 import { type TypesenseConfig } from '../../types.js'
 import { getCollection } from '../../utils/getCollection.js'
 import { getCollections } from '../../utils/getCollections.js'
 import { getMode } from '../../utils/getMode.js'
+import { getSort } from '../../utils/getSort.js'
+import { getResultFields, getSearchFields, getSortFields } from '../../utils/searchFields.js'
 
 export const createSearch = (client: Typesense.Client, config: TypesenseConfig): PayloadHandler => {
   return async (request: PayloadRequest): Promise<Response> => {
@@ -18,7 +21,7 @@ export const createSearch = (client: Typesense.Client, config: TypesenseConfig):
 
     try {
       url = new URL(request.url)
-      collection = getCollection(url)
+      collection = getCollection(request)
     } catch {
       return Response.json({ error: 'Invalid request URL' }, { status: 400 })
     }
@@ -78,19 +81,28 @@ export const createSearch = (client: Typesense.Client, config: TypesenseConfig):
           config,
           params.q,
           { ...params, collections, filters: {} },
-          request.payload.logger
+          request.payload
         )
       }
 
-      const settings = config.collections?.[collection]
+      const settings = Object.hasOwn(config.collections ?? {}, collection)
+        ? config.collections?.[collection]
+        : undefined
       if (!settings?.enabled) {
         return Response.json({ error: 'Collection not enabled for search' }, { status: 400 })
       }
 
-      const fields = settings.searchFields?.length
-        ? settings.searchFields
-        : ['title', 'content', 'description']
-      const searchParams = buildParameters(config, fields, params)
+      let sort: string | undefined
+      try {
+        sort = getSort(params.sort_by, getSortFields(settings))
+      } catch (error) {
+        return Response.json({ error: (error as Error).message }, { status: 400 })
+      }
+
+      const searchParams = {
+        ...buildParameters(config, getSearchFields(settings), { ...params, sort_by: sort }),
+        include_fields: getResultFields(settings).join(','),
+      }
       const revision = searchCache.revision
       const cached = searchCache.get(params.q, collection, searchParams)
 
@@ -98,21 +110,28 @@ export const createSearch = (client: Typesense.Client, config: TypesenseConfig):
 
       const results = cached ? (cached as Awaited<ReturnType<typeof search>>) : await search()
 
+      const hits = await publicHits(
+        request.payload,
+        collection,
+        results.hits ?? [],
+        settings,
+        config.vectorSearch
+      )
+
       const response = {
         ...results,
-        hits:
-          results.hits?.map((hit) => ({
-            ...hit,
-            collection,
-            displayName: settings.displayName ?? collection,
-          })) ?? [],
+        hits: hits.map((hit) => ({
+          ...hit,
+          collection,
+          displayName: settings.displayName ?? collection,
+        })),
       }
 
       if (!cached && revision === searchCache.revision) {
-        searchCache.set(params.q, response, collection, searchParams)
+        searchCache.set(params.q, results, collection, searchParams)
       }
 
-      return Response.json(response)
+      return Response.json(response, { headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {
       request.payload.logger.error({ err: error, msg: 'Typesense search failed' })
 

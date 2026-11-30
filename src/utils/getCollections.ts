@@ -2,9 +2,12 @@ import { type Payload } from 'payload'
 import type Typesense from 'typesense'
 
 import { searchCache } from '../lib/cache.js'
+import { publicHits } from '../lib/public-hits.js'
 import { buildParameters } from '../lib/search.js'
 import { type SearchParams, type TypesenseConfig } from '../types.js'
 import { getMode } from '../utils/getMode.js'
+import { getSort } from './getSort.js'
+import { getResultFields, getSearchFields, getSortFields } from './searchFields.js'
 import { getCompare } from './sortResults.js'
 
 const MAX_RESULT_WINDOW = 1000
@@ -22,8 +25,10 @@ export const getCollections = async (
     sort_by?: string
     vector?: boolean
   },
-  logger?: Payload['logger']
+  payload: Payload
 ) => {
+  const logger = payload.logger
+
   try {
     const enabledCollections = Object.entries(config.collections ?? {}).filter(
       ([slug, collection]) =>
@@ -48,6 +53,14 @@ export const getCollections = async (
           { status: 400 }
         )
       }
+    }
+
+    try {
+      for (const [, collection] of enabledCollections) {
+        getSort(options.sort_by, getSortFields(collection))
+      }
+    } catch (error) {
+      return Response.json({ error: (error as Error).message }, { status: 400 })
     }
 
     const { page, per_page } = options
@@ -83,7 +96,7 @@ export const getCollections = async (
         k: config.vectorSearch.k,
         distanceThreshold: config.vectorSearch.distanceThreshold,
       },
-      fields: enabledCollections.map(([slug, collection]) => [slug, collection.searchFields]),
+      fields: enabledCollections.map(([slug, collection]) => [slug, getResultFields(collection)]),
       collections: enabledCollections
         .map(([slug]) => slug)
         .sort()
@@ -93,8 +106,26 @@ export const getCollections = async (
     const revision = searchCache.revision
     const cached = searchCache.get(query, 'universal', cacheKey)
 
+    const verify = async <T extends { hits: Array<{ collection: string; document: unknown }> }>(
+      response: T
+    ) => {
+      const allowed = new Set<object>()
+
+      await Promise.all(
+        enabledCollections.map(async ([slug, settings]) => {
+          const hits = response.hits.filter((hit) => hit.collection === slug)
+          const verified = await publicHits(payload, slug, hits, settings, config.vectorSearch)
+          for (const hit of verified) allowed.add(hit)
+        })
+      )
+
+      return { ...response, hits: response.hits.filter((hit) => allowed.has(hit)) }
+    }
+
     if (cached) {
-      return Response.json(cached)
+      return Response.json(await verify(cached as Parameters<typeof verify>[0]), {
+        headers: { 'Cache-Control': 'no-store' },
+      })
     }
 
     const searches = enabledCollections.map(async ([slug, collection]) => {
@@ -102,23 +133,22 @@ export const getCollections = async (
       const icon = collection.icon || '📄'
 
       try {
-        const fields = collection.searchFields?.length
-          ? collection.searchFields
-          : ['title', 'content', 'description']
+        const fields = getSearchFields(collection)
 
         const search = (page: number) =>
           client
             .collections(slug)
             .documents()
-            .search(
-              buildParameters(config, fields, {
+            .search({
+              ...buildParameters(config, fields, {
                 ...options,
                 page,
                 per_page: perPage,
                 q: query,
                 search_mode: mode,
-              })
-            )
+              }),
+              include_fields: getResultFields(collection).join(','),
+            })
 
         let page = multiple ? 1 : options.page
 
@@ -215,7 +245,7 @@ export const getCollections = async (
       searchCache.set(query, response, 'universal', cacheKey)
     }
 
-    return Response.json(response)
+    return Response.json(await verify(response), { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     logger?.error({ err: error, msg: 'Typesense universal search failed' })
 

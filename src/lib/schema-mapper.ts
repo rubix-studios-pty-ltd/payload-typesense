@@ -46,7 +46,7 @@ export const mapCollection = (
   const existingFields = new Set(fields.map((field) => field.name))
 
   for (const field of configuredFields) {
-    if (existingFields.has(field)) continue
+    if (existingFields.has(field) || field === 'id' || field === 'embedding') continue
 
     fields.push({
       name: field,
@@ -117,8 +117,10 @@ export const mapDoc = (
   let hasSearchableContent = false
 
   for (const field of fields) {
-    if (field === 'slug' || field === 'createdAt' || field === 'updatedAt') {
-      if (field === 'slug' && searchableFields.has(field) && document.slug) {
+    if (field === 'embedding') continue
+
+    if (field === 'id' || field === 'slug' || field === 'createdAt' || field === 'updatedAt') {
+      if ((field === 'id' || field === 'slug') && searchableFields.has(field) && document[field]) {
         hasSearchableContent = true
       }
 

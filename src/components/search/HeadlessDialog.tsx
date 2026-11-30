@@ -29,6 +29,7 @@ export function HeadlessSearchDialog<T = Record<string, unknown>>(
 ): ReactElement {
   const {
     baseUrl,
+    searchEndpoint,
     collections,
     debounceMs = 300,
     minQueryLength = 2,
@@ -83,6 +84,7 @@ export function HeadlessSearchDialog<T = Record<string, unknown>>(
 
   const { results, error, isLoading, search, reset } = useSearch<T>({
     baseUrl,
+    searchEndpoint,
     collections,
     enabled: isOpen,
     minQueryLength,

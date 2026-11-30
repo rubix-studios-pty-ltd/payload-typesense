@@ -8,7 +8,8 @@ export const getSort = (sort: string | undefined, allowed: string[]): string | u
   }
 
   for (const entry of entries) {
-    const match = /^([a-zA-Z0-9_.-]+):(asc|desc)$/.exec(entry)
+    const match =
+      /^([a-zA-Z0-9_.-]+)(?:\(missing_values:\s*(?:first|last)\))?\s*:\s*(asc|desc)$/.exec(entry)
 
     if (!match?.[1] || !allowed.includes(match[1])) {
       throw new Error('Invalid sort_by parameter')
