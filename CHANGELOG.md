@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [2.0.0](https://github.com/rubix-studios-pty-ltd/payload-typesense/compare/v1.8.7...v2.0.0) (2026-11-30)
+
+* fix!: enforce public search access and correct Typesense configuration ([9d65a14](https://github.com/rubix-studios-pty-ltd/payload-typesense/commit/9d65a14447ef4fa7813b775c5d67ee56e1dad180))
+
+### Bug Fixes
+
+* prevent ReDoS in search endpoint normalization ([0931a11](https://github.com/rubix-studios-pty-ltd/payload-typesense/commit/0931a113d06b145a242da5703a6f2b7e5f044efd))
+
+### BREAKING CHANGES
+
+* search results are verified against current
+  public Payload documents, returned fields are restricted, and
+  sorting is limited to permitted fields.
+
 ## [1.8.7](https://github.com/rubix-studios-pty-ltd/payload-typesense/compare/v1.8.6...v1.8.7) (2026-11-25)
 
 ### Bug Fixes
