@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { type SearchMode, type SearchResponse } from '../types.js'
+import { trimSlash } from '../utils/trimSlash.js'
 
 export type UseSearchOptions<T> = {
   baseUrl: string
@@ -117,11 +118,13 @@ export function useSearch<T = Record<string, unknown>>({
           end--
         }
 
-        const url = baseUrl.slice(0, end)
-        const endpoint = searchEndpoint.replace(/\/+$/, '')
+        const url = trimSlash(baseUrl)
+        const endpoint = trimSlash(searchEndpoint)
+
         if (!/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/.test(endpoint)) {
           throw new Error('Invalid search endpoint')
         }
+
         const path = collection ? `${endpoint}/${encodeURIComponent(collection)}` : endpoint
         const response = await fetch(`${url}${path}?${params}`, { signal: controller.signal })
 
