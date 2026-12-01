@@ -103,8 +103,8 @@ export const mapDoc = (
   const facetFields = config.facetFields ?? []
   const sortFields = config.sortFields ?? []
 
-  const createdAt = doc.createdAt ? new Date(doc.createdAt) : new Date()
-  const updatedAt = doc.updatedAt ? new Date(doc.updatedAt) : new Date()
+  const createdAt = doc.createdAt ? new Date(doc.createdAt) : new Date(0)
+  const updatedAt = doc.updatedAt ? new Date(doc.updatedAt) : new Date(0)
 
   const document: Record<string, number | string> = {
     id: String(doc.id),
@@ -140,31 +140,25 @@ export const mapDoc = (
 }
 
 const getFieldValue = (doc: BaseDocument, field: string): string => {
-  if (!field.includes('.')) {
-    return getText(doc[field])
+  const parts = field.split('.')
+
+  const visit = (value: unknown, index: number): string => {
+    if (Array.isArray(value)) {
+      return value
+        .map((item) => visit(item, index))
+        .filter(Boolean)
+        .join(' ')
+    }
+
+    if (index === parts.length) return getText(value)
+
+    const part = parts[index]
+    if (!part || !value || typeof value !== 'object' || !Object.hasOwn(value, part)) return ''
+
+    return visit((value as Record<string, unknown>)[part], index + 1)
   }
 
-  const [parent, child] = field.split('.', 2)
-  if (!parent || !child) return ''
-
-  const value = doc[parent]
-
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => {
-        if (!item || typeof item !== 'object' || !(child in item)) return ''
-
-        return getText(item[child])
-      })
-      .filter(Boolean)
-      .join(' ')
-  }
-
-  if (value && typeof value === 'object' && child in value) {
-    return getText(value[child])
-  }
-
-  return ''
+  return visit(doc, 0)
 }
 
 const getText = (value: unknown): string => {

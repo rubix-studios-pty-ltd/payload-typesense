@@ -1,12 +1,14 @@
 import { type Config } from 'payload'
 
 import { createEndpoints } from './endpoints/search.js'
+import { cacheFor } from './lib/cache.js'
 import { createClient } from './lib/client.js'
-import { initializeTypesense } from './lib/initialization.js'
+import { initializeTypesense, registerTypesense } from './lib/initialization.js'
 import { getErrors, validateConfig } from './lib/validation.js'
 import { type TypesenseConfig } from './types.js'
 
 export * from './components/index.js'
+export { type ReindexOptions, reindexTypesense } from './lib/initialization.js'
 export type { TypesenseConfig } from './types.js'
 
 import { afterChange } from './lib/after-change.js'
@@ -23,6 +25,7 @@ export const typesenseSearch =
     }
 
     const client = createClient(pluginConfig.typesense)
+    cacheFor(client, pluginConfig.settings?.cache)
 
     const sync = pluginConfig.settings?.autoSync !== false
 
@@ -60,6 +63,7 @@ export const typesenseSearch =
       collections,
       endpoints: [...(incomingConfig.endpoints || []), ...createEndpoints(client, pluginConfig)],
       onInit: async (payload) => {
+        registerTypesense(payload, client, pluginConfig)
         if (existing) {
           await existing(payload)
         }

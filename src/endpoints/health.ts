@@ -86,7 +86,7 @@ export const createDetailedHealthCheck = (
 
       return Response.json(
         {
-          cache: getCacheStats(),
+          cache: getCacheStats(client),
           collectionDetails,
           collections,
           config: {

@@ -1,16 +1,15 @@
 import { type PayloadHandler, type PayloadRequest } from 'payload'
 import type Typesense from 'typesense'
 
-import { searchCache } from '../../lib/cache.js'
-import { publicHits } from '../../lib/public-hits.js'
 import { buildParameters } from '../../lib/search.js'
+import { searchPage, verifyPageHits } from '../../lib/search-page.js'
 import { getErrors, validateParams } from '../../lib/validation.js'
 import { type TypesenseConfig } from '../../types.js'
 import { getCollection } from '../../utils/getCollection.js'
 import { getCollections } from '../../utils/getCollections.js'
 import { getMode } from '../../utils/getMode.js'
 import { getSort } from '../../utils/getSort.js'
-import { getResultFields, getSearchFields, getSortFields } from '../../utils/searchFields.js'
+import { getSearchFields, getSortFields } from '../../utils/searchFields.js'
 
 export const createSearch = (client: Typesense.Client, config: TypesenseConfig): PayloadHandler => {
   return async (request: PayloadRequest): Promise<Response> => {
@@ -63,6 +62,10 @@ export const createSearch = (client: Typesense.Client, config: TypesenseConfig):
 
     const params = validation.data
 
+    if ((value('collections')?.length ?? 0) > 2048) {
+      return Response.json({ error: 'Collection selection is too large' }, { status: 400 })
+    }
+
     try {
       getMode(config, params)
     } catch (error) {
@@ -93,43 +96,28 @@ export const createSearch = (client: Typesense.Client, config: TypesenseConfig):
       }
 
       let sort: string | undefined
+
       try {
-        sort = getSort(params.sort_by, getSortFields(settings))
+        sort = getSort(params.sort_by, getSortFields(settings, getMode(config, params)))
       } catch (error) {
         return Response.json({ error: (error as Error).message }, { status: 400 })
       }
 
-      const searchParams = {
-        ...buildParameters(config, getSearchFields(settings), { ...params, sort_by: sort }),
-        include_fields: getResultFields(settings).join(','),
-      }
-      const revision = searchCache.revision
-      const cached = searchCache.get(params.q, collection, searchParams)
+      const searchParams = buildParameters(config, getSearchFields(settings), {
+        ...params,
+        sort_by: sort,
+      })
 
-      const search = () => client.collections(collection).documents().search(searchParams)
-
-      const results = cached ? (cached as Awaited<ReturnType<typeof search>>) : await search()
-
-      const hits = await publicHits(
+      const results = await searchPage(client, config, collection, settings, searchParams)
+      const hits = await verifyPageHits(
         request.payload,
         collection,
         results.hits ?? [],
         settings,
-        config.vectorSearch
+        config
       )
 
-      const response = {
-        ...results,
-        hits: hits.map((hit) => ({
-          ...hit,
-          collection,
-          displayName: settings.displayName ?? collection,
-        })),
-      }
-
-      if (!cached && revision === searchCache.revision) {
-        searchCache.set(params.q, results, collection, searchParams)
-      }
+      const response = { ...results, hits }
 
       return Response.json(response, { headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {

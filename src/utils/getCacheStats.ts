@@ -1,3 +1,3 @@
-import { searchCache } from '../lib/cache.js'
+import { cacheFor } from '../lib/cache.js'
 
-export const getCacheStats = () => searchCache.getStats()
+export const getCacheStats = (client: object) => cacheFor(client).getStats()

@@ -178,7 +178,7 @@ export function HeadlessSearchDialog<T = Record<string, unknown>>(
 
   useEffect(() => {
     setPage(1)
-  }, [baseUrl, collectionKey, perPage, searchMode, numTypos, vector])
+  }, [baseUrl, searchEndpoint, collectionKey, perPage, searchMode, numTypos, vector])
 
   const totalPages = results ? Math.ceil(results.found / perPage) : 0
 
