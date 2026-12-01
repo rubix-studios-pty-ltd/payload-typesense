@@ -1,11 +1,11 @@
 import { type PayloadHandler, type PayloadRequest } from 'payload'
 import type Typesense from 'typesense'
 
-import { publicHits } from '../../lib/public-hits.js'
 import { buildParameters } from '../../lib/search.js'
+import { searchPage, verifyPageHits } from '../../lib/search-page.js'
 import { type TypesenseConfig } from '../../types.js'
 import { getCollection } from '../../utils/getCollection.js'
-import { getResultFields, getSearchFields } from '../../utils/searchFields.js'
+import { getSearchFields } from '../../utils/searchFields.js'
 
 export const createSuggest = (
   client: Typesense.Client,
@@ -34,7 +34,12 @@ export const createSuggest = (
     const q = url.searchParams.get('q')?.trim()
     const limit = Number(url.searchParams.get('limit') ?? 5)
 
-    if (!q) return Response.json({ error: 'Query parameter "q" is required' }, { status: 400 })
+    if (!q || q.length > 512)
+      return Response.json(
+        { error: 'Query parameter "q" must contain 1–512 characters' },
+        { status: 400 }
+      )
+
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       return Response.json({ error: 'Limit must be between 1 and 100' }, { status: 400 })
     }
@@ -42,30 +47,23 @@ export const createSuggest = (
     try {
       const fields = getSearchFields(settings)
 
-      const results = await client
-        .collections(collection)
-        .documents()
-        .search({
-          ...buildParameters(config, fields, { q, per_page: limit, search_mode: 'keyword' }),
-          include_fields: getResultFields(settings).join(','),
-        })
+      const results = await searchPage(
+        client,
+        config,
+        collection,
+        settings,
+        buildParameters(config, fields, { q, per_page: limit, search_mode: 'keyword' })
+      )
 
-      const hits = await publicHits(
+      const hits = await verifyPageHits(
         request.payload,
         collection,
         results.hits ?? [],
         settings,
-        config.vectorSearch
+        config
       )
 
-      const response = {
-        ...results,
-        hits: hits.map((hit) => ({
-          ...hit,
-          collection,
-          displayName: settings.displayName ?? collection,
-        })),
-      }
+      const response = { ...results, hits }
 
       return Response.json(response, { headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {

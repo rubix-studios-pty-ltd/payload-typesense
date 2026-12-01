@@ -5,7 +5,7 @@ import {
   type TypesenseCollectionConfig,
   type TypesenseConfig,
 } from '../types.js'
-import { getResultFields } from '../utils/searchFields.js'
+import { getVerificationFields } from '../utils/searchFields.js'
 import { mapDoc } from './schema-mapper.js'
 
 type Candidate = { document: unknown }
@@ -51,7 +51,7 @@ export async function publicHits<T extends Candidate>(
     }
   }
 
-  const fields = getResultFields(settings)
+  const fields = getVerificationFields(settings, vector)
 
   return hits.filter((hit) => {
     const id = getID(hit)
@@ -65,7 +65,6 @@ export async function publicHits<T extends Candidate>(
 
     return (
       fields.every((field) => {
-        if ((field === 'createdAt' || field === 'updatedAt') && !doc[field]) return true
         return Object.hasOwn(indexed, field) && indexed[field] === current[field]
       }) && Object.keys(indexed).every((field) => fields.includes(field))
     )

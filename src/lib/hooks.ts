@@ -6,7 +6,7 @@ import {
   type TypesenseConfig,
 } from '../types.js'
 import { ensureCollection } from '../utils/ensureCollection.js'
-import { searchCache } from './cache.js'
+import { cacheFor } from './cache.js'
 import { mapCollection, mapDoc } from './schema-mapper.js'
 
 export const syncDoc = async (
@@ -36,7 +36,7 @@ export const syncDoc = async (
   } catch {
     console.error(`Failed to synchronise Typesense document in ${slug}`)
   } finally {
-    searchCache.invalidate(slug)
+    cacheFor(client).invalidate(slug)
   }
 }
 
@@ -57,6 +57,6 @@ export const deleteDoc = async (
       console.error(`Failed to delete Typesense document in ${slug}`)
     }
   } finally {
-    searchCache.invalidate(slug)
+    cacheFor(client).invalidate(slug)
   }
 }

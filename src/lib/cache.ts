@@ -203,7 +203,15 @@ export class SearchCache<T = unknown> {
   }
 }
 
-export const searchCache = new SearchCache({
-  maxSize: 1000,
-  ttl: 5 * 60 * 1000,
-})
+const caches = new WeakMap<object, SearchCache>()
+
+export function cacheFor(client: object, options?: CacheOptions): SearchCache {
+  let cache = caches.get(client)
+
+  if (!cache) {
+    cache = new SearchCache(options)
+    caches.set(client, cache)
+  }
+
+  return cache
+}

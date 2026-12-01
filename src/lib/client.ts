@@ -24,6 +24,7 @@ const offlineClient = (): Typesense.Client => {
   const documents = () => ({
     delete: reject,
     import: reject,
+    export: reject,
     search: reject,
     upsert: reject,
   })

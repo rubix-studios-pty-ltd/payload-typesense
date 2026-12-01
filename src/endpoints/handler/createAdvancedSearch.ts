@@ -1,14 +1,16 @@
 import { type PayloadHandler, type PayloadRequest } from 'payload'
 import type Typesense from 'typesense'
 
-import { publicHits } from '../../lib/public-hits.js'
+import { readSearchBody } from '../../lib/request.js'
 import { buildParameters } from '../../lib/search.js'
+import { searchPage, verifyPageHits } from '../../lib/search-page.js'
 import { type AdvancedParams, AdvancedSchema, getErrors } from '../../lib/validation.js'
 import { type TypesenseCollectionConfig, type TypesenseConfig } from '../../types.js'
 import { getCollection } from '../../utils/getCollection.js'
 import { getFilters } from '../../utils/getFilters.js'
 import { getMode } from '../../utils/getMode.js'
 import { getSort } from '../../utils/getSort.js'
+import { getSortFields } from '../../utils/searchFields.js'
 import { validateFields } from '../../utils/validateFields.js'
 
 const buildAdvancedParameters = (
@@ -24,10 +26,6 @@ const buildAdvancedParameters = (
     (field) => field !== 'embedding' && /^[a-zA-Z0-9_.-]+$/.test(field)
   )
 
-  const sortFields = (settings.sortFields ?? []).filter(
-    (field) => field !== 'embedding' && /^[a-zA-Z0-9_.-]+$/.test(field)
-  )
-
   const fields = validateFields(params.query_by ?? searchFields, searchFields)
   const highlights = validateFields(params.highlight_fields ?? fields, searchFields)
 
@@ -36,20 +34,8 @@ const buildAdvancedParameters = (
   }
 
   const facets = validateFields(params.facets ?? params.facet_by ?? [], facetFields)
-  const sort = getSort(params.sort_by, ['createdAt', 'updatedAt', '_text_match', ...sortFields])
+  const sort = getSort(params.sort_by, getSortFields(settings, getMode(config, params)))
   const filters = getFilters(params.filters, facetFields)
-
-  const resultFields = [
-    ...new Set([
-      'id',
-      'slug',
-      'createdAt',
-      'updatedAt',
-      ...searchFields,
-      ...facetFields,
-      ...sortFields,
-    ]),
-  ]
 
   if (!fields.length && getMode(config, params) !== 'semantic') {
     throw new Error('At least one search field is required')
@@ -61,7 +47,6 @@ const buildAdvancedParameters = (
       highlight_fields: highlights,
       sort_by: sort,
     }),
-    include_fields: resultFields.join(','),
     exclude_fields: 'embedding',
     highlight_fields: highlights.join(',') || 'none',
     highlight_full_fields: highlights.join(',') || 'none',
@@ -97,18 +82,17 @@ export const createAdvancedSearch = (
       return Response.json({ error: 'Collection not enabled for search' }, { status: 400 })
     }
 
-    let body: unknown = request.data
+    let body: unknown
 
-    if (body == null) {
-      if (typeof request.json !== 'function') {
-        return Response.json({ error: 'Unable to read request body' }, { status: 400 })
-      }
-
-      try {
-        body = await request.json()
-      } catch {
-        return Response.json({ error: 'Invalid JSON request body' }, { status: 400 })
-      }
+    try {
+      body = await readSearchBody(request)
+    } catch (error) {
+      return Response.json(
+        { error: error instanceof Error ? error.message : 'Invalid request body' },
+        {
+          status: error instanceof RangeError ? 413 : 400,
+        }
+      )
     }
 
     const validation = AdvancedSchema.safeParse(body)
@@ -135,27 +119,17 @@ export const createAdvancedSearch = (
     }
 
     try {
-      const results = await client.collections(collection).documents().search(searchParams)
+      const results = await searchPage(client, config, collection, settings, searchParams)
 
-      const hits = await publicHits(
+      const hits = await verifyPageHits(
         request.payload,
         collection,
         results.hits ?? [],
         settings,
-        config.vectorSearch
+        config
       )
 
-      return Response.json(
-        {
-          ...results,
-          hits: hits.map((hit) => ({
-            ...hit,
-            collection,
-            displayName: settings.displayName ?? collection,
-          })),
-        },
-        { headers: { 'Cache-Control': 'no-store' } }
-      )
+      return Response.json({ ...results, hits }, { headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {
       request.payload.logger.error({ err: error, msg: 'Typesense advanced search failed' })
 

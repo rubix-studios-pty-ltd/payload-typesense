@@ -63,6 +63,8 @@ The plugin supports configurable synchronisation, search endpoints, search modes
 | Option                     | Default   | Description                                                                |
 | -------------------------- | --------- | -------------------------------------------------------------------------- |
 | `settings.autoSync`        | `true`    | Enables startup and document lifecycle synchronisation.                    |
+| `settings.cache`           | See below | Search page cache capacity and TTL in milliseconds.                        |
+| `settings.reconcile`       | `false`   | Prune stale indexed documents during startup synchronisation.              |
 | `settings.batchSize`       | `100`     | Number of documents processed per import batch.                            |
 | `settings.searchEndpoint`  | `/search` | Base path for registered search endpoints, relative to Payload's API path. |
 | `settings.searchMode`      | `keyword` | Default search mode. Supports keyword, semantic and hybrid search.         |
@@ -241,13 +243,34 @@ const customTheme = {
 
 The component also supports custom class names and rendering callbacks for more control over the search interface.
 
+## Reindexing
+
+Startup synchronisation upserts current public documents. To run a controlled reindex from a trusted server-side maintenance task:
+
+```typescript
+import { reindexTypesense } from '@rubixstudios/payload-typesense'
+
+await reindexTypesense(payload, {
+  collections: ['posts'],
+  prune: true,
+})
+```
+
+Omit `prune` for a non-destructive upsert. Pruning removes indexed documents that are no longer publicly readable or searchable after a successful import and a fresh visibility check. Use it only with dedicated plugin-managed Typesense collections and pause application writes during maintenance. The ID export is held in memory. Set `settings.reconcile: true` to enable pruning on startup under the same conditions. No collection is dropped or recreated, and failures stop the maintenance operation.
+
 ## Security
 
 Search indexes are intended for publicly accessible content. Search results are verified against the current published state of documents using Payload's anonymous access controls.
 
 Cached results undergo the same verification process. Documents containing outdated indexed content or restricted fields are excluded until successfully synchronised. Embedding vectors are excluded from search responses.
 
-Search verification introduces additional Payload database queries. Indexed totals, facet counts and ranking information may remain outdated until the Typesense index is synchronised.
+Pagination, totals, facets and ranking use native Typesense results. Only hits on the requested response page are verified against Payload. There is no plugin-level total result window. Multi-collection searches merge native result pages up to the requested offset, so deeper pages require additional provider requests.
+
+Native aggregate metadata reflects the search index, which can be stale after failed synchronisation or external changes. Keep indexes dedicated to public content and reconcile stale records regularly. A stale or inaccessible hit is omitted from the response, so a page may contain fewer results than requested. `search_cutoff`, when present, comes from Typesense itself; configured vector candidate limits and provider limits still apply.
+
+Search queries are limited to 512 characters, request URLs to 8,192 characters, and advanced JSON bodies to 32 KiB. Apply a request-body limit at your reverse proxy as well. An optional `rateLimit` callback must return `true` to allow a search; otherwise the endpoint returns HTTP 429. Use a shared limiter for multi-instance deployments.
+
+The per-client page cache defaults to 1,000 entries and a five-minute TTL. Configure `settings.cache: { maxSize: 1000, ttl: 300000 }` or set either value to zero to disable caching. Returned hits are reverified even when their native page is cached.
 
 Configure searchable, sortable and facetable fields to contain only information intended for public search.
 

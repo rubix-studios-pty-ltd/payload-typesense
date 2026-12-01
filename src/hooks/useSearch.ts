@@ -112,12 +112,6 @@ export function useSearch<T = Record<string, unknown>>({
           params.set('collections', collectionList)
         }
 
-        let end = baseUrl.length
-
-        while (end > 0 && baseUrl[end - 1] === '/') {
-          end--
-        }
-
         const url = trimSlash(baseUrl)
         const endpoint = trimSlash(searchEndpoint)
 

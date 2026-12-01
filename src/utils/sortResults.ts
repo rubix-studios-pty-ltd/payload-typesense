@@ -1,6 +1,6 @@
 import { type Hit, type SearchMode, type Sort } from '../types.js'
 
-const SORT_PATTERN = /^([\w.]+)(?:\(missing_values:\s*(first|last)\))?\s*:\s*(asc|desc)$/
+const SORT_PATTERN = /^([\w.-]+)(?:\(missing_values:\s*(first|last)\))?\s*:\s*(asc|desc)$/
 
 const SCORE_FIELDS = new Set(['_text_match', '_vector_distance'])
 

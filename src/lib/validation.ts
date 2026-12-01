@@ -35,6 +35,13 @@ const CollectionSchema = z.object({
 const SettingsSchema = z.object({
   autoSync: z.boolean().optional(),
   batchSize: z.number().int().positive().optional(),
+  cache: z
+    .object({
+      maxSize: z.number().int().min(0).max(10000).optional(),
+      ttl: z.number().int().min(0).max(3600000).optional(),
+    })
+    .optional(),
+  reconcile: z.boolean().optional(),
   categorized: z.boolean().optional(),
   searchEndpoint: z
     .string()
@@ -67,6 +74,9 @@ export const PluginSchema = z
   .object({
     collections: z.record(z.string(), CollectionSchema).optional(),
     disabled: z.boolean().optional(),
+    rateLimit: z
+      .custom<NonNullable<TypesenseConfig['rateLimit']>>((value) => typeof value === 'function')
+      .optional(),
     healthAccess: z
       .custom<NonNullable<TypesenseConfig['healthAccess']>>((value) => typeof value === 'function')
       .optional(),
@@ -117,9 +127,9 @@ export const SearchSchema = z.object({
   min_len_2typo: z.number().int().positive().optional(),
   page: z.number().int().min(1).optional().default(1),
   per_page: z.number().int().min(1).max(250).optional().default(10),
-  q: z.string().min(1, 'Query parameter "q" is required'),
+  q: z.string().trim().min(1, 'Query parameter "q" is required').max(512),
   snippet_threshold: z.number().int().min(0).max(100).optional().default(30),
-  sort_by: z.string().optional(),
+  sort_by: z.string().max(512).optional(),
   search_mode: z.enum(['keyword', 'semantic', 'hybrid']).optional(),
   vector: z.boolean().optional(),
   typo_threshold: z.number().int().min(0).optional(),
@@ -152,9 +162,15 @@ function formatErrors(error: z.ZodError): string[] {
 }
 
 const FieldList = z
-  .union([z.string().transform((value) => value.split(',')), z.array(z.string())])
+  .union([
+    z
+      .string()
+      .max(4096)
+      .transform((value) => value.split(',')),
+    z.array(z.string()),
+  ])
   .transform((fields) => fields.map((field) => field.trim()))
-  .pipe(z.array(z.string().min(1)).max(32))
+  .pipe(z.array(z.string().min(1).max(128)).max(32))
 
 const FilterValue = z.union([
   z
@@ -166,7 +182,7 @@ const FilterValue = z.union([
 ])
 
 export const AdvancedSchema = SearchSchema.extend({
-  q: z.string().trim().min(1),
+  q: z.string().trim().min(1).max(512),
   query_by: FieldList.optional(),
   facet_by: FieldList.optional(),
   facets: FieldList.optional(),

@@ -1,16 +1,14 @@
 import { type Payload } from 'payload'
 import type Typesense from 'typesense'
 
-import { searchCache } from '../lib/cache.js'
-import { publicHits } from '../lib/public-hits.js'
 import { buildParameters } from '../lib/search.js'
+import { searchPage, verifyPageHits } from '../lib/search-page.js'
 import { type SearchParams, type TypesenseConfig } from '../types.js'
 import { getMode } from '../utils/getMode.js'
 import { getSort } from './getSort.js'
-import { getResultFields, getSearchFields, getSortFields } from './searchFields.js'
+import { getSearchFields, getSortFields } from './searchFields.js'
 import { getCompare } from './sortResults.js'
 
-const MAX_RESULT_WINDOW = 1000
 const MAX_PAGE_SIZE = 250
 
 export const getCollections = async (
@@ -57,7 +55,7 @@ export const getCollections = async (
 
     try {
       for (const [, collection] of enabledCollections) {
-        getSort(options.sort_by, getSortFields(collection))
+        getSort(options.sort_by, getSortFields(collection, mode))
       }
     } catch (error) {
       return Response.json({ error: (error as Error).message }, { status: 400 })
@@ -77,56 +75,12 @@ export const getCollections = async (
 
     const window = page * per_page
 
-    if (window > MAX_RESULT_WINDOW) {
-      return Response.json(
-        { error: `Search result window cannot exceed ${MAX_RESULT_WINDOW}` },
-        { status: 400 }
-      )
+    if (!Number.isSafeInteger(window)) {
+      return Response.json({ error: 'Invalid pagination parameters' }, { status: 400 })
     }
 
     const limit = multiple ? window : per_page
     const perPage = Math.min(limit, MAX_PAGE_SIZE)
-
-    const cacheKey = {
-      ...options,
-      settings: config.settings,
-      vectorSearch: config.vectorSearch && {
-        enabled: config.vectorSearch.enabled,
-        alpha: config.vectorSearch.alpha,
-        k: config.vectorSearch.k,
-        distanceThreshold: config.vectorSearch.distanceThreshold,
-      },
-      fields: enabledCollections.map(([slug, collection]) => [slug, getResultFields(collection)]),
-      collections: enabledCollections
-        .map(([slug]) => slug)
-        .sort()
-        .join(','),
-    }
-
-    const revision = searchCache.revision
-    const cached = searchCache.get(query, 'universal', cacheKey)
-
-    const verify = async <T extends { hits: Array<{ collection: string; document: unknown }> }>(
-      response: T
-    ) => {
-      const allowed = new Set<object>()
-
-      await Promise.all(
-        enabledCollections.map(async ([slug, settings]) => {
-          const hits = response.hits.filter((hit) => hit.collection === slug)
-          const verified = await publicHits(payload, slug, hits, settings, config.vectorSearch)
-          for (const hit of verified) allowed.add(hit)
-        })
-      )
-
-      return { ...response, hits: response.hits.filter((hit) => allowed.has(hit)) }
-    }
-
-    if (cached) {
-      return Response.json(await verify(cached as Parameters<typeof verify>[0]), {
-        headers: { 'Cache-Control': 'no-store' },
-      })
-    }
 
     const searches = enabledCollections.map(async ([slug, collection]) => {
       const displayName = collection.displayName || slug
@@ -136,19 +90,19 @@ export const getCollections = async (
         const fields = getSearchFields(collection)
 
         const search = (page: number) =>
-          client
-            .collections(slug)
-            .documents()
-            .search({
-              ...buildParameters(config, fields, {
-                ...options,
-                page,
-                per_page: perPage,
-                q: query,
-                search_mode: mode,
-              }),
-              include_fields: getResultFields(collection).join(','),
+          searchPage(
+            client,
+            config,
+            slug,
+            collection,
+            buildParameters(config, fields, {
+              ...options,
+              page,
+              per_page: perPage,
+              q: query,
+              search_mode: mode,
             })
+          )
 
         let page = multiple ? 1 : options.page
 
@@ -241,11 +195,31 @@ export const getCollections = async (
       search_time_ms: Math.max(...results.map((result) => result.search_time_ms)),
     }
 
-    if (revision === searchCache.revision && results.every((result) => !('error' in result))) {
-      searchCache.set(query, response, 'universal', cacheKey)
-    }
+    const verified = new Map<object, object>()
 
-    return Response.json(await verify(response), { headers: { 'Cache-Control': 'no-store' } })
+    await Promise.all(
+      enabledCollections.map(async ([slug, settings]) => {
+        const candidates = response.hits.filter((hit) => hit.collection === slug)
+        const allowed = await verifyPageHits(payload, slug, candidates, settings, config)
+        const byId = new Map(allowed.map((hit) => [hit.document.id, hit]))
+
+        for (const candidate of candidates) {
+          const hit = byId.get((candidate.document as Record<string, unknown>).id)
+          if (hit) verified.set(candidate, hit)
+        }
+      })
+    )
+
+    return Response.json(
+      {
+        ...response,
+        hits: response.hits.flatMap((hit) => {
+          const result = verified.get(hit)
+          return result ? [result] : []
+        }),
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    )
   } catch (error) {
     logger?.error({ err: error, msg: 'Typesense universal search failed' })
 

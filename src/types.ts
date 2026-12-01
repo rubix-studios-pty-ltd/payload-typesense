@@ -33,10 +33,13 @@ export type TypoTolerance = {
 export type TypesenseConfig = {
   collections?: Record<string, TypesenseCollectionConfig>
   disabled?: boolean
+  rateLimit?: (request: PayloadRequest) => boolean | Promise<boolean>
   healthAccess?: (request: PayloadRequest) => boolean | Promise<boolean>
   settings?: {
     autoSync?: boolean
     batchSize?: number
+    cache?: CacheOptions
+    reconcile?: boolean
     categorized?: boolean
     searchEndpoint?: string
     searchMode?: SearchMode
@@ -265,6 +268,18 @@ export interface SearchResponse<T = any> {
     error?: string
     found: number
     icon: string
+  }>
+  facet_counts?: Array<{
+    field_name: string
+    counts: Array<{
+      value: string
+      h
+      ighlighted: string
+      count: number
+    }>
+    stats: {
+      total_values: number
+    }
   }>
   found: number
   hits: SearchResult<T>[]
