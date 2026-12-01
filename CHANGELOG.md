@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [2.1.0](https://github.com/rubix-studios-pty-ltd/payload-typesense/compare/v2.0.0...v2.1.0) (2026-12-01)
+
+### Features
+
+* improve Typesense synchronization and search reliability ([5dae10b](https://github.com/rubix-studios-pty-ltd/payload-typesense/commit/5dae10b8efd864b4d5cd5b6f07d527524cdee0e0))
+
 # [2.0.0](https://github.com/rubix-studios-pty-ltd/payload-typesense/compare/v1.8.7...v2.0.0) (2026-11-30)
 
 * fix!: enforce public search access and correct Typesense configuration ([9d65a14](https://github.com/rubix-studios-pty-ltd/payload-typesense/commit/9d65a14447ef4fa7813b775c5d67ee56e1dad180))
