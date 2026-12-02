@@ -274,14 +274,18 @@ The per-client page cache defaults to 1,000 entries and a five-minute TTL. Confi
 
 Configure searchable, sortable and facetable fields to contain only information intended for public search.
 
-## Support
-
-For issues, questions, or feature requests, visit [GitHub Issues](https://github.com/rubix-studios-pty-ltd/payload-typesense/issues) or contact [Rubix Studios](https://rubixstudios.com.au).
-
 ## License
 
-Licensed under the MIT License. See [LICENSE](LICENSE) for details.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-## Credits
+## Support
 
-Developed and maintained by [Rubix Studios](https://rubixstudios.com.au). Based on the original [FrontTribe Typesense Search](https://github.com/FrontTribe/typesense-search) project.
+For support or inquiries:
+
+- LinkedIn: [rubixvi](https://www.linkedin.com/in/rubixvi/)
+- Website: [Rubix Studios](https://rubixstudios.com.au)
+
+## Author
+
+Rubix Studios  
+[https://rubixstudios.com.au](https://rubixstudios.com.au)
