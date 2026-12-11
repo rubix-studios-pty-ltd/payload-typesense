@@ -128,11 +128,24 @@ export const getCollections = async (
           if (batch.length < perPage) break
         }
 
+        if (
+          !cutoff &&
+          hits.length >= limit &&
+          hits.length < limit + options.per_page &&
+          results.found > page * perPage
+        ) {
+          try {
+            const next = await search(page + 1)
+            hits.push(...(next.hits ?? []))
+          } catch (error) {
+            logger?.error({ err: error, msg: `Typesense search lookahead failed for ${slug}` })
+          }
+        }
+
         return {
           collection: slug,
           displayName,
-          found: results.found,
-          hits: hits.slice(0, limit).map((hit) => ({
+          hits: hits.slice(0, limit + options.per_page).map((hit) => ({
             ...hit,
             collection: slug,
             displayName,
@@ -149,7 +162,6 @@ export const getCollections = async (
           collection: slug,
           displayName,
           error: 'Collection search failed',
-          found: 0,
           hits: [],
           icon,
           search_cutoff: false,
@@ -168,22 +180,39 @@ export const getCollections = async (
     }
 
     const hits = results.flatMap((result) => result.hits)
-    const found = results.reduce((total, result) => total + result.found, 0)
-
     if (compare) hits.sort(compare)
 
     const offset = multiple ? (options.page - 1) * options.per_page : 0
+    const end = offset + options.per_page
+    const candidates = hits.slice(offset, end + options.per_page)
+    const verified = new Map<object, (typeof hits)[number]>()
+
+    await Promise.all(
+      enabledCollections.map(async ([slug, settings]) => {
+        const collectionHits = candidates.filter((hit) => hit.collection === slug)
+        const allowed = await verifyPageHits(payload, slug, collectionHits, settings, config)
+        for (const [candidate, hit] of allowed) {
+          verified.set(candidate, hit)
+        }
+      })
+    )
+
+    const visibleHits = hits.slice(offset, end).flatMap((candidate) => {
+      const hit = verified.get(candidate)
+      return hit ? [hit] : []
+    })
 
     const response = {
       collections: results.map((result) => ({
         collection: result.collection,
         displayName: result.displayName,
         error: 'error' in result ? result.error : undefined,
-        found: result.found,
+        found: visibleHits.filter((hit) => hit.collection === result.collection).length,
         icon: result.icon,
       })),
-      found,
-      hits: hits.slice(offset, offset + options.per_page),
+      found: visibleHits.length,
+      has_next_page: hits.slice(end, end + options.per_page).some((hit) => verified.has(hit)),
+      hits: visibleHits,
       page: options.page,
       request_params: {
         page: options.page,
@@ -195,31 +224,7 @@ export const getCollections = async (
       search_time_ms: Math.max(...results.map((result) => result.search_time_ms)),
     }
 
-    const verified = new Map<object, object>()
-
-    await Promise.all(
-      enabledCollections.map(async ([slug, settings]) => {
-        const candidates = response.hits.filter((hit) => hit.collection === slug)
-        const allowed = await verifyPageHits(payload, slug, candidates, settings, config)
-        const byId = new Map(allowed.map((hit) => [hit.document.id, hit]))
-
-        for (const candidate of candidates) {
-          const hit = byId.get((candidate.document as Record<string, unknown>).id)
-          if (hit) verified.set(candidate, hit)
-        }
-      })
-    )
-
-    return Response.json(
-      {
-        ...response,
-        hits: response.hits.flatMap((hit) => {
-          const result = verified.get(hit)
-          return result ? [result] : []
-        }),
-      },
-      { headers: { 'Cache-Control': 'no-store' } }
-    )
+    return Response.json(response, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     logger?.error({ err: error, msg: 'Typesense universal search failed' })
 

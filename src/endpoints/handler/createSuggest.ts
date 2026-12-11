@@ -2,7 +2,7 @@ import { type PayloadHandler, type PayloadRequest } from 'payload'
 import type Typesense from 'typesense'
 
 import { buildParameters } from '../../lib/search.js'
-import { searchPage, verifyPageHits } from '../../lib/search-page.js'
+import { publicSearchPage } from '../../lib/search-page.js'
 import { type TypesenseConfig } from '../../types.js'
 import { getCollection } from '../../utils/getCollection.js'
 import { getSearchFields } from '../../utils/searchFields.js'
@@ -47,23 +47,15 @@ export const createSuggest = (
     try {
       const fields = getSearchFields(settings)
 
-      const results = await searchPage(
+      const response = await publicSearchPage(
         client,
         config,
-        collection,
-        settings,
-        buildParameters(config, fields, { q, per_page: limit, search_mode: 'keyword' })
-      )
-
-      const hits = await verifyPageHits(
         request.payload,
         collection,
-        results.hits ?? [],
         settings,
-        config
+        buildParameters(config, fields, { q, per_page: limit, search_mode: 'keyword' }),
+        false
       )
-
-      const response = { ...results, hits }
 
       return Response.json(response, { headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {

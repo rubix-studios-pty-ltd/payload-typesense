@@ -1,123 +1,95 @@
-import React, { Fragment, type RefObject, useEffect, useRef } from 'react'
+import React, { type RefObject, useEffect, useRef } from 'react'
 
-import { type useSearch } from '../../hooks/useSearch.js'
 import { type SearchDialogProps } from '../../lib/search-dialog.js'
 import { type SearchPaginationProps } from '../../lib/search-pagination.js'
-import { type SearchResult } from '../../types.js'
 import { handleKeyboard } from '../../utils/keyboard.js'
-import { type ThemeContextValue } from '../themes/index.js'
-import { RenderedHeader } from './Header.js'
-import { RenderedNoResults } from './NoResults.js'
-import { RenderedResultError } from './ResultError.js'
-import { RenderedResult } from './Results.js'
+import { SearchResults, type SearchResultsProps } from './SearchResults.js'
 
-type Props<T> = Pick<
-  SearchDialogProps<T>,
-  | 'renderInput'
-  | 'showLoading'
-  | 'renderLoading'
-  | 'loadingClassName'
-  | 'inputWrapperClassName'
-  | 'resultsContainerClassName'
-  | 'resultsClassName'
-  | 'renderError'
-  | 'errorClassName'
-  | 'showResultCount'
-  | 'renderResultsHeader'
-  | 'resultsHeaderClassName'
-  | 'resultsListClassName'
-  | 'renderResult'
-  | 'onResultHover'
-  | 'renderDate'
-  | 'resultItemClassName'
-  | 'renderNoResults'
-  | 'noResultsClassName'
-  | 'renderEmpty'
-  | 'showPagination'
-  | 'renderPagination'
-  | 'paginationClassName'
-  | 'paginationButtonClassName'
-  | 'previousPageLabel'
-  | 'nextPageLabel'
-> & {
-  query: string
-  page: number
-  results: ReturnType<typeof useSearch<T>>['results']
-  error: ReturnType<typeof useSearch<T>>['error']
-  isLoading: boolean
-  isOpen: boolean
-  resultsId: string
-  inputProps: Parameters<NonNullable<SearchDialogProps<T>['renderInput']>>[0]
-  inputRef: RefObject<HTMLInputElement | null>
-  resultsRef: RefObject<HTMLDivElement | null>
-  pagination: SearchPaginationProps
-  totalPages: number
-  changePage: (page: number) => void
-  clickResult: (result: SearchResult<T>) => void
-  themeConfig: ThemeContextValue
-}
+type Props<T> = SearchResultsProps<T> &
+  Pick<
+    SearchDialogProps<T>,
+    | 'renderInput'
+    | 'showLoading'
+    | 'renderLoading'
+    | 'loadingClassName'
+    | 'inputWrapperClassName'
+    | 'resultsContainerClassName'
+    | 'resultsClassName'
+    | 'showPagination'
+    | 'renderPagination'
+    | 'paginationClassName'
+    | 'paginationButtonClassName'
+    | 'previousPageLabel'
+    | 'nextPageLabel'
+  > & {
+    page: number
+    isOpen: boolean
+    resultsId: string
+    inputProps: Parameters<NonNullable<SearchDialogProps<T>['renderInput']>>[0]
+    inputRef: RefObject<HTMLInputElement | null>
+    resultsRef: RefObject<HTMLDivElement | null>
+    pagination: SearchPaginationProps
+    changePage: (page: number) => void
+  }
 
-export function RenderedContent<T = Record<string, unknown>>({
-  renderInput,
-  showLoading = true,
-  renderLoading,
-  loadingClassName = '',
-  inputWrapperClassName = '',
-  resultsContainerClassName = '',
-  resultsClassName = '',
-  renderError,
-  errorClassName = '',
-  showResultCount = true,
-  renderResultsHeader,
-  resultsHeaderClassName = '',
-  resultsListClassName = '',
-  renderResult,
-  onResultHover,
-  renderDate = true,
-  resultItemClassName = '',
-  renderNoResults,
-  noResultsClassName = '',
-  renderEmpty,
-  showPagination = true,
-  renderPagination,
-  paginationClassName = '',
-  paginationButtonClassName = '',
-  previousPageLabel = 'Previous',
-  nextPageLabel = 'Next',
-  query,
-  page,
-  results,
-  error,
-  isLoading,
-  isOpen,
-  resultsId,
-  inputProps,
-  inputRef,
-  resultsRef,
-  pagination,
-  totalPages,
-  changePage,
-  clickResult,
-  themeConfig,
-}: Props<T>) {
+export function RenderedContent<T = Record<string, unknown>>(props: Props<T>) {
+  const {
+    renderInput,
+    showLoading = true,
+    renderLoading,
+    loadingClassName = '',
+    inputWrapperClassName = '',
+    resultsContainerClassName = '',
+    resultsClassName = '',
+    showPagination = true,
+    renderPagination,
+    paginationClassName = '',
+    paginationButtonClassName = '',
+    previousPageLabel = 'Previous',
+    nextPageLabel = 'Next',
+    query,
+    page,
+    results,
+    error,
+    isLoading,
+    isOpen,
+    resultsId,
+    inputProps,
+    inputRef,
+    resultsRef,
+    pagination,
+    changePage,
+    themeConfig,
+  } = props
+
   const classes = themeConfig.classes
-  const last = useRef<{
+
+  const { hasNextPage, totalPages } = pagination
+
+  const lastCompletedPage = useRef<{
     query: string
     page: number
     results: NonNullable<Props<T>['results']>
-    totalPages: number
+    hasNextPage: boolean
+    totalPages?: number
   } | null>(null)
 
   useEffect(() => {
     if (!isLoading) {
-      last.current = !error && results ? { query, page, results, totalPages } : null
+      lastCompletedPage.current =
+        !error && results ? { query, page, results, hasNextPage, totalPages } : null
     }
-  }, [error, isLoading, page, query, results, totalPages])
+  }, [error, isLoading, page, query, results, hasNextPage, totalPages])
 
-  const cached = isLoading && last.current?.query === query ? last.current : null
-  const visible = isLoading ? cached?.results : results
-  const visiblePage = cached?.page ?? page
-  const pages = cached?.totalPages ?? totalPages
+  const cached =
+    isLoading && lastCompletedPage.current?.query === query ? lastCompletedPage.current : null
+  const visibleResults = isLoading ? (cached?.results ?? null) : results
+
+  const {
+    page: visiblePage,
+    hasNextPage: canGoNext,
+    totalPages: pages,
+  } = cached ?? { page, hasNextPage, totalPages }
 
   return (
     <>
@@ -131,7 +103,7 @@ export function RenderedContent<T = Record<string, unknown>>({
 
       {showLoading &&
         isLoading &&
-        !visible &&
+        !visibleResults &&
         (renderLoading ? (
           renderLoading()
         ) : (
@@ -154,76 +126,15 @@ export function RenderedContent<T = Record<string, unknown>>({
       >
         <div
           className={`${classes.results} ${resultsClassName}`}
-          style={isLoading && visible ? { opacity: 0.65, pointerEvents: 'none' } : undefined}
+          style={isLoading && visibleResults ? { opacity: 0.65, pointerEvents: 'none' } : undefined}
         >
-          {error &&
-            (renderError ? (
-              renderError(error)
-            ) : (
-              <RenderedResultError
-                error={error}
-                errorClassName={errorClassName}
-                themeConfig={themeConfig}
-              />
-            ))}
-
-          {!error && visible && (
-            <>
-              {showResultCount &&
-                (renderResultsHeader ? (
-                  renderResultsHeader(visible.found)
-                ) : (
-                  <RenderedHeader
-                    found={visible.found}
-                    resultsHeaderClassName={resultsHeaderClassName}
-                    themeConfig={themeConfig}
-                  />
-                ))}
-
-              {visible.hits.length > 0 ? (
-                <div className={`${classes.resultsList} ${resultsListClassName}`}>
-                  {visible.hits.map((result, index) => (
-                    <Fragment
-                      key={`${result.collection ?? ''}:${result.document?.id ?? result.id ?? index}`}
-                    >
-                      {renderResult ? (
-                        renderResult(result, index, {
-                          onClick: clickResult,
-                          onHover: onResultHover,
-                        })
-                      ) : (
-                        <RenderedResult<T>
-                          index={index}
-                          onResultClick={clickResult}
-                          onResultHover={onResultHover}
-                          renderDate={renderDate}
-                          result={result}
-                          resultItemClassName={resultItemClassName}
-                          themeConfig={themeConfig}
-                        />
-                      )}
-                    </Fragment>
-                  ))}
-                </div>
-              ) : renderNoResults ? (
-                renderNoResults(query)
-              ) : (
-                <RenderedNoResults
-                  noResultsClassName={noResultsClassName}
-                  query={query}
-                  themeConfig={themeConfig}
-                />
-              )}
-            </>
-          )}
-
-          {!visible && !error && !isLoading && renderEmpty?.()}
+          <SearchResults<T> {...props} results={visibleResults} />
         </div>
       </div>
 
       {showPagination &&
-        visible &&
-        pages > 1 &&
+        visibleResults &&
+        (visiblePage > 1 || canGoNext) &&
         (renderPagination ? (
           renderPagination(pagination)
         ) : (
@@ -233,7 +144,7 @@ export function RenderedContent<T = Record<string, unknown>>({
           >
             <button
               className={`${classes.paginationButton} ${paginationButtonClassName}`}
-              disabled={isLoading || !pagination.hasPreviousPage}
+              disabled={isLoading || visiblePage <= 1}
               onClick={() => changePage(page - 1)}
               type="button"
             >
@@ -241,12 +152,13 @@ export function RenderedContent<T = Record<string, unknown>>({
             </button>
 
             <span className={classes.paginationStatus} role="status">
-              Page {visiblePage} of {pages}
+              Page {visiblePage}
+              {pages !== undefined && ` of ${pages}`}
             </span>
 
             <button
               className={`${classes.paginationButton} ${paginationButtonClassName}`}
-              disabled={isLoading || !pagination.hasNextPage}
+              disabled={isLoading || !canGoNext}
               onClick={() => changePage(page + 1)}
               type="button"
             >

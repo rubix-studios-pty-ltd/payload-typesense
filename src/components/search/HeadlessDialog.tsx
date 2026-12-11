@@ -180,13 +180,15 @@ export function HeadlessSearchDialog<T = Record<string, unknown>>(
     setPage(1)
   }, [baseUrl, searchEndpoint, collectionKey, perPage, searchMode, numTypos, vector])
 
-  const totalPages = results ? Math.ceil(results.found / perPage) : 0
+  const totalPages =
+    results && results.has_next_page === undefined ? Math.ceil(results.found / perPage) : undefined
+  const hasNextPage = results?.has_next_page ?? (totalPages !== undefined && page < totalPages)
 
   useEffect(() => {
-    if (results && !isLoading && page > Math.max(1, totalPages)) {
+    if (totalPages !== undefined && !isLoading && page > Math.max(1, totalPages)) {
       setPage(Math.max(1, totalPages))
     }
-  }, [results, isLoading, page, totalPages])
+  }, [isLoading, page, totalPages])
 
   const clickResult = (result: SearchResult<T>) => {
     onResultClick?.(result)
@@ -197,7 +199,9 @@ export function HeadlessSearchDialog<T = Record<string, unknown>>(
   }
 
   const changePage = (next: number) => {
-    if (isLoading || !Number.isInteger(next) || next < 1 || next > totalPages || next === page) {
+    const lastPage = totalPages ?? (hasNextPage ? page + 1 : page)
+
+    if (isLoading || !Number.isInteger(next) || next < 1 || next > lastPage || next === page) {
       return
     }
 
@@ -257,7 +261,7 @@ export function HeadlessSearchDialog<T = Record<string, unknown>>(
     totalPages,
     isLoading,
     hasPreviousPage: page > 1,
-    hasNextPage: page < totalPages,
+    hasNextPage,
     onPageChange: changePage,
   }
 
@@ -296,10 +300,10 @@ export function HeadlessSearchDialog<T = Record<string, unknown>>(
           resultsId={resultsId}
           resultsRef={resultsRef}
           themeConfig={themeConfig}
-          totalPages={totalPages}
         />
       </RenderedDialog>
     </div>
   )
 }
+
 export default HeadlessSearchDialog

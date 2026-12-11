@@ -269,19 +269,8 @@ export interface SearchResponse<T = any> {
     found: number
     icon: string
   }>
-  facet_counts?: Array<{
-    field_name: string
-    counts: Array<{
-      value: string
-      h
-      ighlighted: string
-      count: number
-    }>
-    stats: {
-      total_values: number
-    }
-  }>
   found: number
+  has_next_page?: boolean
   hits: SearchResult<T>[]
   page: number
   request_params: {
