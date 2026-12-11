@@ -187,7 +187,7 @@ Search endpoints are registered under Payload's `/api/search` path by default. T
 | GET    | `/api/search/health`               | Health status               |
 | GET    | `/api/search/health/detailed`      | Detailed health information |
 
-Requests support pagination and relevant Typesense search parameters. Advanced search requests support filtering and configurable field selection. `facets` and `facet_by` are still accepted and validated for compatibility, but facet aggregates are not returned.
+Advanced search supports filtering and field selection. Search responses omit `facet_counts`; `found` counts verified hits on the current page. `has_next_page` is true only when a hit on the next page passes verification.
 
 Sorting is restricted to supported built-in fields and fields defined in the collection's `sortFields` configuration.
 
@@ -263,10 +263,6 @@ Omit `prune` for a non-destructive upsert. Pruning removes indexed documents tha
 Search indexes are intended for publicly accessible content. Search results are verified against the current published state of documents using Payload's anonymous access controls.
 
 Cached results undergo the same verification process. Documents containing outdated indexed content or restricted fields are excluded until successfully synchronised. Embedding vectors are excluded from search responses.
-
-Native ranking and page offsets are preserved, but stale or inaccessible hits are omitted. `found` counts only the verified hits returned on the current page, including in per-collection summaries. Index totals and facet aggregates are not returned because the index can be stale after failed synchronisation or external changes.
-
-`has_next_page` is true only if a hit on the immediately following page passes the same Payload checks. It does not guarantee that later pages are empty when false. The built-in dialog uses this flag instead of a total page count. Multi-collection searches merge native result pages up to the requested offset, so deeper pages require additional provider requests. Typesense cutoffs and configured vector and provider limits still apply.
 
 Search queries are limited to 512 characters, request URLs to 8,192 characters, and advanced JSON bodies to 32 KiB. Apply a request-body limit at your reverse proxy as well. An optional `rateLimit` callback must return `true` to allow a search; otherwise the endpoint returns HTTP 429. Use a shared limiter for multi-instance deployments.
 
