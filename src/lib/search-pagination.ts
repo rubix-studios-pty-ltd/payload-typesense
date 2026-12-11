@@ -15,14 +15,14 @@ export type SearchPaginationProps = {
   perPage: number
 
   /**
-   * Total matches reported by the current search response.
+   * Number of verified hits on the current page.
    */
   found: number
 
   /**
-   * Number of pages calculated from the match count and page size.
+   * Total page count, if supplied by a custom search endpoint.
    */
-  totalPages: number
+  totalPages?: number
 
   /**
    * Whether a search request is currently loading.
@@ -35,7 +35,7 @@ export type SearchPaginationProps = {
   hasPreviousPage: boolean
 
   /**
-   * Whether a page exists after the current page.
+   * Whether the search response indicates a next page.
    */
   hasNextPage: boolean
 

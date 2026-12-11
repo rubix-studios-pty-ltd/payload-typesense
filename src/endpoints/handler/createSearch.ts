@@ -2,7 +2,7 @@ import { type PayloadHandler, type PayloadRequest } from 'payload'
 import type Typesense from 'typesense'
 
 import { buildParameters } from '../../lib/search.js'
-import { searchPage, verifyPageHits } from '../../lib/search-page.js'
+import { publicSearchPage } from '../../lib/search-page.js'
 import { getErrors, validateParams } from '../../lib/validation.js'
 import { type TypesenseConfig } from '../../types.js'
 import { getCollection } from '../../utils/getCollection.js'
@@ -108,16 +108,14 @@ export const createSearch = (client: Typesense.Client, config: TypesenseConfig):
         sort_by: sort,
       })
 
-      const results = await searchPage(client, config, collection, settings, searchParams)
-      const hits = await verifyPageHits(
+      const response = await publicSearchPage(
+        client,
+        config,
         request.payload,
         collection,
-        results.hits ?? [],
         settings,
-        config
+        searchParams
       )
-
-      const response = { ...results, hits }
 
       return Response.json(response, { headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {

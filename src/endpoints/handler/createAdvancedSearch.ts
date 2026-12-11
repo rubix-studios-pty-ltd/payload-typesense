@@ -3,7 +3,7 @@ import type Typesense from 'typesense'
 
 import { readSearchBody } from '../../lib/request.js'
 import { buildParameters } from '../../lib/search.js'
-import { searchPage, verifyPageHits } from '../../lib/search-page.js'
+import { publicSearchPage } from '../../lib/search-page.js'
 import { type AdvancedParams, AdvancedSchema, getErrors } from '../../lib/validation.js'
 import { type TypesenseCollectionConfig, type TypesenseConfig } from '../../types.js'
 import { getCollection } from '../../utils/getCollection.js'
@@ -33,7 +33,7 @@ const buildAdvancedParameters = (
     throw new Error('Use either facets or facet_by')
   }
 
-  const facets = validateFields(params.facets ?? params.facet_by ?? [], facetFields)
+  validateFields(params.facets ?? params.facet_by ?? [], facetFields)
   const sort = getSort(params.sort_by, getSortFields(settings, getMode(config, params)))
   const filters = getFilters(params.filters, facetFields)
 
@@ -50,7 +50,6 @@ const buildAdvancedParameters = (
     exclude_fields: 'embedding',
     highlight_fields: highlights.join(',') || 'none',
     highlight_full_fields: highlights.join(',') || 'none',
-    ...(facets.length > 0 && { facet_by: facets.join(',') }),
     ...(filters && { filter_by: filters }),
   }
 }
@@ -119,17 +118,16 @@ export const createAdvancedSearch = (
     }
 
     try {
-      const results = await searchPage(client, config, collection, settings, searchParams)
-
-      const hits = await verifyPageHits(
+      const response = await publicSearchPage(
+        client,
+        config,
         request.payload,
         collection,
-        results.hits ?? [],
         settings,
-        config
+        searchParams
       )
 
-      return Response.json({ ...results, hits }, { headers: { 'Cache-Control': 'no-store' } })
+      return Response.json(response, { headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {
       request.payload.logger.error({ err: error, msg: 'Typesense advanced search failed' })
 
