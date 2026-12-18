@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.2](https://github.com/rubix-studios-pty-ltd/payload-typesense/compare/v3.0.1...v3.0.2) (2026-12-18)
+
+### Bug Fixes
+
+* **node:** node security update ([b04299c](https://github.com/rubix-studios-pty-ltd/payload-typesense/commit/b04299c64dd9804f04c6e49261052fc9a457f3ee))
+
 ## [3.0.1](https://github.com/rubix-studios-pty-ltd/payload-typesense/compare/v3.0.0...v3.0.1) (2026-12-16)
 
 ### Bug Fixes
