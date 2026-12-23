@@ -55,7 +55,7 @@
     "prepack": "pnpm build"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@semantic-release/changelog": "^8.0.0",
     "@semantic-release/git": "^12.0.0",
     "@swc/cli": "^0.8.2",
