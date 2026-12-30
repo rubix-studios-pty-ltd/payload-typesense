@@ -63,7 +63,7 @@
     "@types/react": "19.3.4",
     "conventional-changelog-conventionalcommits": "^10.4.3",
     "payload": "^3.97.0",
-    "rimraf": "^6.1.6",
+    "rimraf": "^6.1.7",
     "semantic-release": "^26.0.3",
     "typescript": "^7.1.2"
   },
